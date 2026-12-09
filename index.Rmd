@@ -383,6 +383,7 @@ kable(
 **The data is clear. Better public policy and urban design save lives.**
 
 To build healthier, safer cities, policymakers should invest in:
+
 * Frequent, reliable public transit (rail and rapid bus networks)
 * Protected bike lanes and continuous, wide sidewalks
 * Mixed-use zoning (placing homes near jobs, transit, and daily errands)
