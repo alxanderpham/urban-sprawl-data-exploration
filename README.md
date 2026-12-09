@@ -25,5 +25,5 @@ Using R, this project compares 10 major U.S. metropolitan areas across compact, 
 * **Deployment:** Rendered with `self_contained: false` for fast loading and hosted via GitHub Pages
 
 ## Repository Structure
-* `index.Rmd` (or `urban-sprawl-mini-project.Rmd`): Complete R Markdown source code, statistical tests, and visualization scripts
-* `index.html` & `index_files/`: Compiled web report and external chart/CSS assets served by GitHub Pages
+* `index.Rmd`: Complete R Markdown source code, statistical tests, and visualization scripts
+* `index.html`: Compiled web report and external chart/CSS assets served by GitHub Pages
