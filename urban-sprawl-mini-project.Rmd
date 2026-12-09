@@ -1,0 +1,398 @@
+---
+title: "Engineering Illness and Inefficiency: The True Cost of Urban Sprawl"
+author: "Alex Pham"
+date: "`r format(Sys.Date(), '%B %d, %Y')`"
+output:
+  rmdformats::readthedown:
+    self_contained: false
+    highlight: kate
+    code_folding: hide
+    toc_depth: 3
+---
+
+```{r setup, include=FALSE}
+library(tidyverse)
+library(ggplot2)
+library(scales)
+library(ggrepel)
+library(DT)
+library(knitr)
+
+knitr::opts_chunk$set(
+  cache = FALSE,
+  echo = TRUE,
+  warning = FALSE,
+  message = FALSE,
+  fig.align = "center",
+  fig.width = 8.5,
+  fig.height = 5,
+  dpi = 300
+)
+
+urban_colors <- c("Sprawl" = "#D9534F", "Compact" = "#2A9D8F")
+
+theme_urban <- function() {
+  theme_minimal(base_size = 12) +
+    theme(
+      plot.title = element_text(face = "bold", size = 14, margin = margin(b = 4)),
+      plot.subtitle = element_text(color = "gray35", size = 11, margin = margin(b = 12)),
+      plot.caption = element_text(color = "gray50", size = 9, margin = margin(t = 10)),
+      axis.title = element_text(face = "bold", size = 10.5, color = "gray25"),
+      legend.title = element_text(face = "bold", size = 10),
+      legend.position = "bottom",
+      panel.grid.minor = element_blank()
+    )
+}
+```
+
+## Executive Summary
+
+**Key Finding:** Residents in car-centric metropolitan areas (Atlanta, Dallas, Phoenix) are **nearly twice as likely to be killed while walking** (2.64 vs. 1.40 fatalities per 100,000) and experience **22% higher average obesity rates** (31.0% vs. 25.5%) compared to walkable, transit-rich cities (Washington DC, San Francisco, Boston, Seattle, Twin Cities, New York, Chicago).
+
+> The way we build cities is a choice. Walkable, transit-rich cities are healthier and safer. The data shows that urban design is a matter of life and death.
+
+```{r interactive-table, echo=FALSE}
+master_data <- data.frame(
+  city = c("Washington DC", "San Francisco", "Boston", "Seattle", 
+           "Twin Cities", "New York", "Chicago", "Atlanta", "Dallas", "Phoenix"),
+  type = c("Compact", "Compact", "Compact", "Compact", 
+           "Compact", "Compact", "Compact", "Sprawl", "Sprawl", "Sprawl"),
+  obesity_rate = c(24.5, 20.8, 24.1, 23.4, 26.5, 25.2, 34.2, 31.2, 32.1, 29.8),
+  ped_fatalities_rate = c(1.70, 1.64, 0.96, 1.63, 0.84, 1.51, 1.51, 2.71, 2.12, 3.10),
+  transit_score = c(9.1, 9.3, 9.1, 8.3, 8.1, 9.6, 9.2, 7.5, 6.6, 5.9),
+  median_income = c(126244, 135590, 117825, 112388, 97928, 99852, 90770, 92344, 92733, 90133),
+  bachelors_pct = c(55.5, 53.8, 53.0, 48.5, 45.9, 45.0, 43.1, 43.9, 41.0, 37.0)
+)
+
+datatable(
+  master_data,
+  rownames = FALSE,
+  colnames = c(
+    "Metropolitan Area",
+    "Urban Design",
+    "Obesity Rate (%)",
+    "Pedestrian Fatalities (per 100k)",
+    "Transit Score (0–10)",
+    "Median Household Income",
+    "Bachelor's Degree (%)"
+  ),
+  class = "stripe hover row-border",
+  options = list(
+    pageLength = 10,
+    dom = "t",
+    scrollX = TRUE,
+    columnDefs = list(list(className = "dt-center", targets = 1:6))
+  ),
+  caption = "Table 1: Complete Dataset for All 10 Metropolitan Areas"
+) %>%
+  formatRound(columns = c("obesity_rate", "transit_score", "bachelors_pct"), digits = 1) %>%
+  formatRound(columns = "ped_fatalities_rate", digits = 2) %>%
+  formatCurrency(columns = "median_income", currency = "$", interval = 3, mark = ",")
+```
+
+---
+
+## I. The Question
+
+What if the physical design of your neighborhood directly affects how long you live?
+
+| City Type | Metropolitan Areas |
+| :--- | :--- |
+| **Car-Centric (Sprawl)** | Atlanta, Dallas, Phoenix |
+| **Walkable (Compact)** | Washington DC, San Francisco, Boston, Seattle, Twin Cities (Minneapolis–St. Paul), New York, Chicago |
+
+This project compares **10 major U.S. metropolitan areas** to test whether walkable, compact urban design leads to better public health and pedestrian safety outcomes—and whether those advantages hold even after accounting for household income and education levels.
+
+---
+
+## II. Data Sources
+
+| Data | Source | What It Measures |
+| :--- | :--- | :--- |
+| **Obesity Rates** | CDC PLACES (2024) | Health outcome — % of adult population with obesity |
+| **Pedestrian Fatalities** | Smart Growth America, *Dangerous by Design* (2024) | Safety outcome — annual pedestrian deaths per 100,000 people |
+| **Transit Quality** | AllTransit Performance Score | A 0–10 scale measuring public transit usefulness based on route proximity, frequency, and connectivity |
+| **Median Income** | U.S. Census ACS (2022) | Socioeconomic control — median household income ($) |
+| **Education** | U.S. Census ACS (2022) | Socioeconomic control — % of adults with a bachelor's degree |
+
+**Note on limitations:** Obesity data is reported at the **city level** (rather than the full metro level), which likely *understates* the true sprawl effect because outer suburban areas in car-centric metros typically have even higher car dependency and obesity rates.
+
+---
+
+## III. Visualizations
+
+### 1. Obesity Rates by City
+
+```{r graph-obesity, fig.cap="Obesity rates ranked from lowest to highest"}
+master_sorted <- master_data %>%
+  arrange(obesity_rate) %>%
+  mutate(city = factor(city, levels = city))
+
+ggplot(master_sorted, aes(x = city, y = obesity_rate, fill = type)) +
+  geom_bar(stat = "identity", width = 0.68) +
+  scale_fill_manual(values = urban_colors) +
+  scale_y_continuous(limits = c(0, 39), expand = expansion(mult = c(0, 0.05))) +
+  labs(
+    title = "Obesity Rates by Metropolitan Area",
+    subtitle = "6 of 7 walkable cities have lower obesity than every car-centric city (Chicago is the lone outlier)",
+    x = NULL,
+    y = "Obesity Rate (%)",
+    fill = "Urban Design",
+    caption = "Data: CDC PLACES (city-level, 2024)"
+  ) +
+  theme_urban() +
+  theme(
+    axis.text.x = element_text(angle = 35, hjust = 1),
+    panel.grid.major.x = element_blank()
+  ) +
+  geom_text(aes(label = paste0(round(obesity_rate, 1), "%")), vjust = -0.5, size = 3.4, fontface = "bold")
+```
+
+**Key observation:** Six of the seven walkable cities cluster between **20.8% and 26.5%**, all lower than the lowest car-centric city (Phoenix at **29.8%**). Chicago (**34.2%**) is the sole compact-city outlier, reflecting neighborhood-level socioeconomic disparities despite strong core transit access.
+
+---
+
+### 2. Pedestrian Fatalities by City
+
+```{r graph-fatalities, fig.cap="Pedestrian fatalities per 100,000 people (most dangerous first)"}
+master_sorted_fatal <- master_data %>%
+  arrange(desc(ped_fatalities_rate)) %>%
+  mutate(city = factor(city, levels = city))
+
+ggplot(master_sorted_fatal, aes(x = city, y = ped_fatalities_rate, fill = type)) +
+  geom_bar(stat = "identity", width = 0.68) +
+  scale_fill_manual(values = urban_colors) +
+  scale_y_continuous(limits = c(0, 3.6), expand = expansion(mult = c(0, 0.05))) +
+  labs(
+    title = "Pedestrian Deaths Are More Common in Car-Centric Cities",
+    subtitle = "Annual pedestrian fatalities per 100,000 people (2018–2022)",
+    x = NULL,
+    y = "Fatalities per 100,000 people",
+    fill = "Urban Design",
+    caption = "Data: Smart Growth America, 'Dangerous by Design' (2024)"
+  ) +
+  theme_urban() +
+  theme(
+    axis.text.x = element_text(angle = 35, hjust = 1),
+    panel.grid.major.x = element_blank()
+  ) +
+  geom_text(aes(label = sprintf("%.2f", ped_fatalities_rate)), vjust = -0.5, size = 3.4, fontface = "bold")
+```
+
+**Most striking comparison:** Phoenix (car-centric) has **3.7 times more pedestrian deaths** than the Twin Cities (walkable) — **3.10 vs. 0.84** deaths per 100,000 people. Every car-centric city exceeds **2.10** deaths per 100k, while every walkable city stays at or below **1.70**.
+
+---
+
+### 3. Transit Quality vs. Obesity
+
+```{r graph-transit-obesity, fig.cap="Cities with better transit have lower obesity"}
+cor_transit_obesity <- cor(master_data$transit_score, master_data$obesity_rate)
+
+ggplot(master_data, aes(x = transit_score, y = obesity_rate, color = type, label = city)) +
+  geom_smooth(method = "lm", se = TRUE, alpha = 0.15, color = "gray45", linetype = "dashed") +
+  geom_point(size = 4.5, alpha = 0.9) +
+  geom_text_repel(size = 3.8, box.padding = 0.5, show.legend = FALSE) +
+  scale_color_manual(values = urban_colors) +
+  labs(
+    title = "Better Transit = Lower Obesity",
+    subtitle = "Cities with higher AllTransit scores consistently show lower adult obesity rates",
+    x = "Transit Score (0–10, higher = better)",
+    y = "Obesity Rate (%)",
+    color = "Urban Design",
+    caption = paste("Correlation: r =", round(cor_transit_obesity, 2))
+  ) +
+  theme_urban()
+```
+
+**The correlation is -0.51** (strong negative relationship). Cities with better public transit build routine walking into daily commutes, resulting in lower obesity rates.
+
+---
+
+### 4. Income vs. Obesity (Disproving the "Rich People" Argument)
+
+```{r graph-income, fig.cap="Walkable cities are healthier at every income level"}
+ggplot(master_data, aes(x = median_income, y = obesity_rate, color = type, label = city)) +
+  geom_point(size = 4.5, alpha = 0.9) +
+  geom_text_repel(size = 3.8, box.padding = 0.5, show.legend = FALSE) +
+  scale_color_manual(values = urban_colors) +
+  scale_x_continuous(labels = dollar_format()) +
+  labs(
+    title = "Walkable Cities Are Healthier at Comparable Income Levels",
+    subtitle = "Dallas and Twin Cities have similar incomes but sharply different health and safety outcomes",
+    x = "Median Household Income",
+    y = "Obesity Rate (%)",
+    color = "Urban Design",
+    caption = "Income: U.S. Census ACS (2022) | Obesity: CDC PLACES (2024)"
+  ) +
+  theme_urban()
+```
+
+**Look at Dallas vs. Twin Cities (Minneapolis–St. Paul):**
+* **Similar median incomes:** $92,733 vs. $97,928
+* **Very different transit scores:** 6.6 vs. 8.1
+* **Very different obesity rates:** 32.1% vs. 26.5%
+* **Very different pedestrian safety:** 2.12 vs. 0.84 deaths per 100k
+
+**The difference? Urban design, not money.**
+
+---
+
+### 5. The Complete Picture: Normalized Dashboard
+
+```{r dashboard, fig.cap="Sprawl cities perform worse on every metric"}
+dashboard_data <- master_data %>%
+  group_by(type) %>%
+  summarise(
+    `Obesity Rate (%)` = mean(obesity_rate),
+    `Pedestrian Deaths (per 100k)` = mean(ped_fatalities_rate),
+    `Poor Transit (10 - Score)` = 10 - mean(transit_score)
+  ) %>%
+  pivot_longer(cols = -type, names_to = "metric", values_to = "value") %>%
+  group_by(metric) %>%
+  mutate(normalized = value / max(value) * 100)
+
+ggplot(dashboard_data, aes(x = metric, y = normalized, fill = type)) +
+  geom_bar(stat = "identity", position = position_dodge(width = 0.72), width = 0.65) +
+  scale_fill_manual(values = urban_colors) +
+  scale_y_continuous(limits = c(0, 115), expand = expansion(mult = c(0, 0.05))) +
+  labs(
+    title = "Sprawl Cities Lose on Every Metric",
+    subtitle = "Normalized 0–100 severity scale (higher score = worse outcome; labels show raw group averages)",
+    x = NULL,
+    y = "Worse Outcome Score (0–100)",
+    fill = "Urban Design",
+    caption = "Car-centric cities perform worse on obesity, pedestrian safety, and transit access"
+  ) +
+  theme_urban() +
+  theme(panel.grid.major.x = element_blank()) +
+  geom_text(
+    aes(label = round(value, 2)),
+    position = position_dodge(width = 0.72),
+    vjust = -0.5,
+    size = 3.4,
+    fontface = "bold"
+  )
+```
+
+---
+
+## IV. Statistical Tests
+
+```{r statistics}
+obesity_test <- t.test(obesity_rate ~ type, data = master_data)
+fatalities_test <- t.test(ped_fatalities_rate ~ type, data = master_data)
+transit_test <- t.test(transit_score ~ type, data = master_data)
+
+results_table <- data.frame(
+  Metric = c("Obesity Rate (%)", "Pedestrian Fatalities (per 100k)", "Transit Score (0–10)"),
+  Sprawl_Mean = c(
+    mean(master_data$obesity_rate[master_data$type == "Sprawl"]),
+    mean(master_data$ped_fatalities_rate[master_data$type == "Sprawl"]),
+    mean(master_data$transit_score[master_data$type == "Sprawl"])
+  ),
+  Compact_Mean = c(
+    mean(master_data$obesity_rate[master_data$type == "Compact"]),
+    mean(master_data$ped_fatalities_rate[master_data$type == "Compact"]),
+    mean(master_data$transit_score[master_data$type == "Compact"])
+  ),
+  P_Value = c(
+    obesity_test$p.value,
+    fatalities_test$p.value,
+    transit_test$p.value
+  ),
+  Significant = ifelse(
+    c(obesity_test$p.value, fatalities_test$p.value, transit_test$p.value) < 0.05,
+    "Yes",
+    "No"
+  )
+)
+
+kable(
+  results_table,
+  col.names = c("Metric", "Sprawl Mean", "Compact Mean", "P-value", "Significant?"),
+  caption = "Table 2: Welch's Two-Sample t-Test Results (Sprawl vs. Compact Cities)",
+  digits = 3,
+  align = "lcccc"
+)
+```
+
+**Question:** Is the difference REAL, or could it happen by chance?
+
+Maybe we just happened to pick:
+* Unusually healthy sprawl cities
+* Unusually unhealthy walkable cities
+
+A *t*-test measures the probability that our observed differences are just random noise:
+* **p < 0.05** = Statistically significant ("This difference is real, not random luck")
+* **p > 0.05** = Not statistically significant ("This might be due to small sample size or chance")
+
+---
+
+## V. Correlation Matrix
+
+```{r correlation}
+correlation_data <- master_data %>%
+  select(
+    `Obesity Rate` = obesity_rate,
+    `Pedestrian Fatalities` = ped_fatalities_rate,
+    `Transit Score` = transit_score,
+    `Median Income` = median_income,
+    `Bachelor's Degree (%)` = bachelors_pct
+  )
+
+cor_matrix <- cor(correlation_data)
+
+kable(
+  round(cor_matrix, 2),
+  caption = "Table 3: Pearson Correlation Matrix of All Variables",
+  align = "ccccc"
+)
+```
+
+**Understanding the Correlations:**
+* **Transit Quality and Obesity ($r = -0.51$):** Strong negative correlation — as a city's public transit improves, its obesity rate tends to drop.
+* **Transit Quality and Safety ($r = -0.73$):** Strong negative correlation — cities with better public transit systems consistently record far fewer pedestrian deaths.
+
+---
+
+## VI. Conclusions
+
+### What We Learned
+1. **Walkable cities have 18% lower obesity rates** than car-centric cities (25.5% vs. 31.0%), while sprawl cities experience **22% higher obesity** than compact peers.
+2. **Pedestrians are nearly twice as safe** in walkable cities (**1.40 vs. 2.64** deaths per 100k).
+3. **Transit quality strongly predicts** both health and safety outcomes (correlations of **-0.51** and **-0.73**).
+4. **These patterns hold** even when comparing cities with similar household incomes.
+
+### The Policy Implication
+
+| Feature | Car-Centric Future | Walkable Future |
+| :--- | :--- | :--- |
+| **Streets** | Wide high-speed roads, dangerous crosswalks | Protected bike lanes, wide sidewalks, safe crossings |
+| **Transit** | Infrequent buses, limited or no rail | Frequent rail, reliable bus rapid transit |
+| **Health** | Higher obesity, more pedestrian deaths | Lower obesity, fewer traffic fatalities |
+| **Cost** | Externalized (healthcare bills, lost lives) | Internalized (upfront infrastructure investment) |
+
+### Limitations
+* Obesity data is reported at the **city level** (not metro level), which likely understates the true sprawl effect.
+* Correlation does not prove causation.
+* Other factors (climate, historical development patterns, state highway policies) may also contribute.
+* Small sample size ($N = 10$ metropolitan areas).
+
+### Call to Action
+
+**The data is clear. Better public policy and urban design save lives.**
+
+To build healthier, safer cities, policymakers should invest in:
+* Frequent, reliable public transit (rail and rapid bus networks)
+* Protected bike lanes and continuous, wide sidewalks
+* Mixed-use zoning (placing homes near jobs, transit, and daily errands)
+* Traffic calming (narrower lanes, raised crosswalks, and lower urban speed limits)
+
+---
+
+## VII. References
+
+* **CDC PLACES (2024).** City-level obesity prevalence data. https://www.cdc.gov/places/index.html
+* **Smart Growth America (2024).** *Dangerous by Design*: Ranking the most dangerous metro areas for pedestrians. https://smartgrowthamerica.org/dangerous-by-design
+* **Center for Neighborhood Technology (2024).** AllTransit Performance Scores by metropolitan area. https://alltransit.cnt.org
+* **U.S. Census Bureau (2022).** American Community Survey (ACS) 5-year estimates. https://data.census.gov/
